@@ -1,19 +1,18 @@
-NgoSMIS Android Studio project
+NgoSMIS Android app
+===================
 
-This is Android source code wrapping the NgoSMIS app in an Android WebView. It is not a compiled APK.
+The offline build is ready without a cloud account. It stores records on one
+phone only and starts with administrator account setup; there is no shared
+default password. See README.md for offline-data limitations.
 
-To build:
-1. Install Android Studio on a computer.
-2. Extract this ZIP.
-3. In Android Studio choose Open and select the NgoSMIS_Android_Studio_Project folder.
-4. Allow Gradle sync and install the requested Android SDK platform (API 35).
-5. Select Build > Build Bundle(s) / APK(s) > Build APK(s).
-6. The APK will be at app/build/outputs/apk/debug/app-debug.apk.
-7. For distribution, use Build > Generate Signed Bundle / APK and create a signing key.
+Build with JDK 17, Gradle 8.7 and Android SDK platform 35:
 
-Demo logins:
-Admin: admin / admin123
-Teacher: teacher / teach123
-Student: STU001 / student123
+    gradle assembleOfflineDebug
 
-Note: prototype records are stored locally in the app/browser storage. This build does not synchronize across different devices. Use real student information only after adding a secure backend, production authentication, backup and access controls.
+APK output:
+app/build/outputs/apk/offline/debug/app-offline-debug.apk
+
+GitHub Actions uploads the same offline APK as the NgoSMIS-offline-apk
+artifact. For the optional shared Supabase flavor, configure and build
+assembleCloudDebug as described in README.md. Debug APKs are for testing;
+sign a release build securely before distribution.
