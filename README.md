@@ -1,0 +1,2 @@
+# NgoSMIS-
+Student management system 
