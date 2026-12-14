@@ -1,19 +1,21 @@
-BUILD NGO SMIS APK USING A PHONE
-================================
+BUILD AND INSTALL NGO SMIS FROM A PHONE
+======================================
 
-The repository already contains a GitHub Actions workflow that builds the APK
-in GitHub's cloud; Android Studio is not needed on your phone.
+This repository includes a GitHub Actions workflow that builds a debug APK.
+Before building, configure the Supabase backend and the app's public project
+URL/key as described in README.md. Do not add a service-role key to the app or
+repository.
 
 1. Open this repository on GitHub and sign in.
-2. Open Actions and select "Build NgoSMIS APK". Use "Run workflow" for a
-   manual build, or open the run started by a push or pull request.
-3. When the run completes successfully, open it and download the
-   "NgoSMIS-debug-apk" artifact.
-4. Extract the artifact ZIP and tap app-debug.apk to install it. Android may
-   ask permission to install apps from the browser or file manager; enable it
-   only for the app you used to download the APK.
+2. Open Actions and select "Build NgoSMIS APK". Run the workflow manually or
+   open the run started by a push or pull request.
+3. After the run succeeds, download its "NgoSMIS-debug-apk" artifact. The
+   artifact is only published after a Supabase URL and publishable/anon key
+   have been configured.
+4. Extract the artifact and open app-debug.apk. Android may ask permission to
+   install apps from the browser or file manager; enable it only for the app
+   used to download the APK.
 
-This is a debug build for testing, not a release-signed APK. The app stores
-records locally on one device; it does not synchronize teacher/student data.
-Do not use real student information until secure shared storage and
-production-grade access controls are implemented.
+This is a debug build, not a release-signed APK. The configured app needs an
+internet connection and stores shared records in Supabase. Configure backups,
+administrator MFA and account recovery before using it with real student data.

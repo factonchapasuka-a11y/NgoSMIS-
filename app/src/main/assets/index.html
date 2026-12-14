@@ -18,9 +18,11 @@
     h2,h3{color:var(--navy);margin:0 0 12px}
     label{display:block;font-size:13px;font-weight:650;color:#43566a;margin:10px 0 5px}
     input,select{width:100%;padding:11px 12px;border:1px solid #cbd7e0;border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
-    button{border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:#fff;font:inherit;font-weight:650}
+    button{border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:#fff;font:inherit;font-weight:650;cursor:pointer}
     button.secondary{background:#eaf1f6;color:var(--navy)}
-    .actions,.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    button:disabled{opacity:.55;cursor:wait}
+    .actions,.tabs,.right{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    .right{align-items:center;margin:0}
     .tabs{margin:0 0 14px}
     .active{background:var(--navy)}
     .hidden{display:none!important}
@@ -31,60 +33,195 @@
     th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:13px}
     th{background:#f2f6f9;color:#43566a}
     .notice{background:#fff7df;border:1px solid #f0d994;padding:12px;border-radius:9px;font-size:13px;color:#664d03}
+    .error{background:#fff0ef;border:1px solid #f0c4c0;padding:12px;border-radius:9px;color:#8f1d14}
     .formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 12px}
-    @media(max-width:560px){main{margin:14px auto}.panel{padding:15px}}
+    dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(420px,calc(100% - 28px))}
+    dialog::backdrop{background:#10283bb3}
+    @media(max-width:560px){main{margin:14px auto}.panel{padding:15px}header{align-items:flex-start}}
   </style>
 </head>
 <body>
-<header><div><strong>NgoSMIS</strong><small>Student Management Information System</small></div><div><span id="who"></span> <button id="logout" class="secondary hidden">Log out</button></div></header>
+<header>
+  <div><strong>NgoSMIS</strong><small>Student Management Information System</small></div>
+  <div class="right">
+    <span id="who"></span>
+    <button id="changePassword" class="secondary hidden">Change password</button>
+    <button id="logout" class="secondary hidden">Log out</button>
+  </div>
+</header>
 <main>
   <section id="loginView" class="panel login">
-    <h2>Sign in</h2><p class="help">Choose your access portal and enter your account details.</p>
+    <h2>Sign in</h2>
+    <p class="help">Sign in with the username or admission number and temporary password provided by your administrator.</p>
+    <p id="setupNotice" class="notice hidden"></p>
+    <p id="loginError" class="error hidden" role="alert"></p>
     <form id="loginForm">
-      <label for="role">Portal</label><select id="role"><option value="admin">Administrator</option><option value="teacher">Teacher</option><option value="student">Student</option></select>
+      <label for="role">Portal</label>
+      <select id="role"><option value="admin">Administrator</option><option value="teacher">Teacher</option><option value="student">Student</option></select>
       <label for="username">Username / Admission number</label><input id="username" autocomplete="username" required>
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
-      <div class="actions"><button type="submit">Sign in</button></div>
+      <div class="actions"><button id="loginButton" type="submit">Sign in</button></div>
     </form>
-    <p class="help">Initial administrator: <b>admin</b> / <b>admin123</b></p>
   </section>
   <section id="appView" class="hidden">
     <div class="panel"><h2 id="welcome">Dashboard</h2><div id="stats" class="grid"></div></div>
     <nav id="tabs" class="tabs"></nav><div id="content"></div>
-    <div class="notice">Demo app: records and passwords are stored on this device only. Do not enter real student information until a secure shared backend, password protection, backups and access controls are implemented.</div>
+    <div class="notice">NgoSMIS syncs records with your configured Supabase project. An internet connection is required. Student information is protected by account roles and database policies.</div>
   </section>
 </main>
+<dialog id="passwordDialog">
+  <form id="passwordForm" method="dialog">
+    <h2>Change password</h2>
+    <label for="newPassword">New password</label><input id="newPassword" type="password" minlength="12" autocomplete="new-password" required>
+    <label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" required>
+    <div class="actions"><button type="button" class="secondary" id="cancelPassword">Cancel</button><button id="savePassword" type="submit">Update password</button></div>
+  </form>
+</dialog>
+<script src="supabase-config.js"></script>
 <script>
 "use strict";
-const KEY="ngosmis_v1",SUBJECTS=["Practical","Occupation","Fundamental"];
-let db;
-try {
-  db=JSON.parse(localStorage.getItem(KEY)||"null")||{students:[],teachers:[],classes:["Form 1","Form 2","Form 3","Form 4"],grades:[]};
-} catch (error) {
-  document.body.innerHTML='<main class="panel"><h2>Unable to load NgoSMIS data</h2><p>App storage could not be read. Clear app data in Android settings and reopen the app.</p></main>';
-  throw error;
-}
-let session=null,tab="overview";
+const SUBJECTS=["Practical","Occupation","Fundamental"];
+const CONFIG=window.NgoSMISConfig||{};
+const SUPABASE_URL=String(CONFIG.url||"").replace(/\/+$/,"");
+const SUPABASE_KEY=String(CONFIG.anonKey||"");
+const configured=(()=>{try{return new URL(SUPABASE_URL).protocol==="https:"&&SUPABASE_KEY.length>20}catch{return false}})();
+let session=null,db={students:[],teachers:[],classes:[],grades:[]},tab="overview";
 const $=id=>document.getElementById(id);
-function save(){localStorage.setItem(KEY,JSON.stringify(db))}
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function grade(n){n=Number(n);return n>=80?"A":n>=70?"B":n>=60?"C":n>=50?"D":"F"}
-function remark(n){return Number(n)>=50?"Pass":"Fail"}
-function student(id){return db.students.find(x=>x.id===id)}
-function average(id){const marks=db.grades.filter(x=>x.studentId===id);return marks.length?marks.reduce((sum,x)=>sum+Number(x.score),0)/marks.length:null}
-function showLogin(){session=null;$("appView").classList.add("hidden");$("loginView").classList.remove("hidden");$("logout").classList.add("hidden");$("who").textContent=""}
-function login(role,u,p){
-  if(role==="admin"&&u==="admin"&&p==="admin123")return{role,username:u};
-  const teacher=db.teachers.find(x=>x.username===u&&x.password===p);
-  if(role==="teacher"&&teacher)return{role,username:u};
-  const pupil=db.students.find(x=>x.admission===u&&x.password===p);
-  if(role==="student"&&pupil)return{role,username:u,studentId:pupil.id};
-  return null;
+if(!configured){
+  $("setupNotice").textContent="Supabase is not configured. Follow the setup instructions in README.md, then rebuild the app with your project URL and publishable/anon key.";
+  $("setupNotice").classList.remove("hidden");
+  $("loginButton").disabled=true;
 }
-$("loginForm").onsubmit=e=>{e.preventDefault();const s=login($("role").value,$("username").value.trim(),$("password").value);if(!s){alert("Incorrect portal, username or password.");return}session=s;tab="overview";$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent=s.role.toUpperCase();render()};
-$("logout").onclick=showLogin;
+function esc(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
+function grade(score){const n=Number(score);return n>=80?"A":n>=70?"B":n>=60?"C":n>=50?"D":"F"}
+function remark(score){return Number(score)>=50?"Pass":"Fail"}
+function average(studentId){const marks=db.grades.filter(mark=>mark.studentId===studentId);return marks.length?marks.reduce((sum,mark)=>sum+Number(mark.score),0)/marks.length:null}
+function student(id){return db.students.find(record=>record.id===id)}
+function reportError(error){console.error(error);return error instanceof Error?error.message:"Unexpected server error."}
+function apiError(body,status){
+  const message=body?.msg||body?.message||body?.error_description||body?.error;
+  return new Error(typeof message==="string"?message:`Server request failed (${status}).`);
+}
+async function authRequest(path,body){
+  const response=await fetch(`${SUPABASE_URL}/auth/v1/${path}`,{
+    method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw apiError(result,response.status);
+  return result;
+}
+async function refreshSession(){
+  if(!session?.refreshToken)throw new Error("Your session expired. Sign in again.");
+  try{
+    const refreshed=await authRequest("token?grant_type=refresh_token",{refresh_token:session.refreshToken});
+    if(!refreshed.access_token||!refreshed.refresh_token)throw new Error("Incomplete token refresh response.");
+    session.accessToken=refreshed.access_token;
+    session.refreshToken=refreshed.refresh_token;
+  }catch(error){
+    console.error(error);
+    showLogin();
+    throw new Error("Your session expired. Sign in again.");
+  }
+}
+async function api(path,{method="GET",body,prefer}={},retry=true){
+  if(!session?.accessToken)throw new Error("Sign in to continue.");
+  const headers={apikey:SUPABASE_KEY,Authorization:`Bearer ${session.accessToken}`};
+  if(body!==undefined)headers["Content-Type"]="application/json";
+  if(prefer)headers.Prefer=prefer;
+  const response=await fetch(`${SUPABASE_URL}/${path}`,{
+    method,headers,body:body===undefined?undefined:JSON.stringify(body)
+  });
+  if(response.status===401&&retry&&session.refreshToken){
+    await refreshSession();
+    return api(path,{method,body,prefer},false);
+  }
+  const text=await response.text();
+  const result=text?JSON.parse(text):null;
+  if(!response.ok)throw apiError(result,response.status);
+  return result;
+}
+async function callAdminFunction(body){
+  return api("functions/v1/manage-user",{method:"POST",body});
+}
+function query(table,params){return `rest/v1/${table}?${new URLSearchParams(params).toString()}`}
+async function signIn(role,username,password){
+  const normalized=username.trim().toLowerCase();
+  if(!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(normalized))throw new Error("Enter a valid username or admission number.");
+  const auth=await authRequest("token?grant_type=password",{
+    email:`${normalized}@accounts.ngosmis.invalid`,password
+  });
+  if(!auth.access_token||!auth.refresh_token||!auth.user?.id)throw new Error("Authentication response was incomplete.");
+  session={userId:auth.user.id,accessToken:auth.access_token,refreshToken:auth.refresh_token};
+  try{
+    const profiles=await api(query("profiles",{id:`eq.${session.userId}`,select:"id,username,full_name,role"}));
+    const profile=profiles?.[0];
+    if(!profile||profile.role!==role)throw new Error("This account does not belong to the selected portal.");
+    session.username=profile.username;
+    session.name=profile.full_name;
+    session.role=profile.role;
+    await loadData();
+    if(role==="student"&&!student(session.userId))throw new Error("Student account has no student record. Contact the administrator.");
+  }catch(error){
+    session=null;
+    throw error;
+  }
+}
+async function loadData(){
+  const requests=[
+    api(query("classes",{select:"id,name",order:"name"})),
+    api(query("students",{select:"id,admission_no,full_name,gender,age,date_of_birth,class_id",order:"admission_no"})),
+    api(query("marks",{select:"id,student_id,subject,score",order:"subject"})),
+    session.role==="admin"?api(query("profiles",{select:"id,username,full_name",role:"eq.teacher",order:"full_name"})):Promise.resolve([])
+  ];
+  const [classes,students,marks,teachers]=await Promise.all(requests);
+  db={
+    classes:classes||[],
+    students:(students||[]).map(record=>({...record,admission:record.admission_no,name:record.full_name,class:classes?.find(item=>item.id===record.class_id)?.name||"—"})),
+    grades:(marks||[]).map(record=>({id:record.id,studentId:record.student_id,subject:record.subject,score:Number(record.score)})),
+    teachers:(teachers||[]).map(record=>({id:record.id,username:record.username,name:record.full_name}))
+  };
+}
+function setBusy(form,busy){form.querySelectorAll("button").forEach(button=>button.disabled=busy)}
+function showLoginError(message){$("loginError").textContent=message;$("loginError").classList.remove("hidden")}
+function clearLoginError(){$("loginError").textContent="";$("loginError").classList.add("hidden")}
+function showLogin(){
+  session=null;db={students:[],teachers:[],classes:[],grades:[]};
+  $("appView").classList.add("hidden");$("loginView").classList.remove("hidden");
+  $("logout").classList.add("hidden");$("changePassword").classList.add("hidden");$("who").textContent="";
+  $("password").value="";clearLoginError();
+}
+$("loginForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(!configured)return;
+  const form=event.currentTarget;setBusy(form,true);clearLoginError();
+  try{
+    await signIn($("role").value,$("username").value,$("password").value);
+    tab="overview";$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");
+    $("logout").classList.remove("hidden");$("changePassword").classList.remove("hidden");
+    $("who").textContent=session.role.toUpperCase();render();
+  }catch(error){showLoginError(reportError(error))}
+  finally{setBusy(form,false)}
+});
+$("logout").addEventListener("click",showLogin);
+$("changePassword").addEventListener("click",()=>$("passwordDialog").showModal());
+$("cancelPassword").addEventListener("click",()=>$("passwordDialog").close());
+$("passwordForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const password=$("newPassword").value;
+  if(password.length<12){alert("Use at least 12 characters for your password.");return}
+  if(password!==$("confirmPassword").value){alert("The passwords do not match.");return}
+  const button=$("savePassword");button.disabled=true;
+  try{
+    await api("auth/v1/user",{method:"PUT",body:{password}});
+    $("passwordDialog").close();$("passwordForm").reset();alert("Password updated.");
+  }catch(error){alert(reportError(error))}
+  finally{button.disabled=false}
+});
 function stats(){
-  if(session.role==="student"){const s=student(session.studentId),a=average(s.id);return `<div class="panel"><div class="stats">${esc(s.admission)}</div><div class="muted">Admission number</div></div><div class="panel"><div class="stats">${a===null?"—":a.toFixed(1)+"%"}</div><div class="muted">Average recorded score</div></div><div class="panel"><div class="stats">${db.grades.filter(x=>x.studentId===s.id).length}/3</div><div class="muted">Subject marks recorded</div></div>`}
+  if(session.role==="student"){
+    const record=student(session.userId),avg=average(record.id);
+    return `<div class="panel"><div class="stats">${esc(record.admission)}</div><div class="muted">Admission number</div></div><div class="panel"><div class="stats">${avg===null?"—":avg.toFixed(1)+"%"}</div><div class="muted">Average recorded score</div></div><div class="panel"><div class="stats">${db.grades.filter(mark=>mark.studentId===record.id).length}/3</div><div class="muted">Subject marks recorded</div></div>`;
+  }
   return `<div class="panel"><div class="stats">${db.students.length}</div><div class="muted">Students</div></div><div class="panel"><div class="stats">${db.teachers.length}</div><div class="muted">Teachers</div></div><div class="panel"><div class="stats">${db.grades.length}</div><div class="muted">Marks entered</div></div><div class="panel"><div class="stats">${db.classes.length}</div><div class="muted">Classes</div></div>`;
 }
 function render(){
@@ -93,40 +230,116 @@ function render(){
   $("stats").innerHTML=stats();
   const items=role==="admin"?[["overview","Overview"],["students","Students"],["teachers","Teachers"],["classes","Classes"],["results","Results"]]:role==="teacher"?[["overview","Overview"],["students","Students"],["enter","Enter marks"],["results","Results"]]:[["overview","My results"]];
   $("tabs").innerHTML=items.map(([id,label])=>`<button class="${tab===id?"active":"secondary"}" data-tab="${id}">${label}</button>`).join("");
-  $("tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+  $("tabs").querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>{tab=button.dataset.tab;render()}));
   const views={overview:overviewView,students:studentsView,teachers:teachersView,classes:classesView,enter:entryView,results:resultsView};
   $("content").innerHTML=(views[tab]||overviewView)();
   wire();
 }
-function overviewView(){return session.role==="student"?resultsTable([student(session.studentId)]):`<div class="panel"><h3>Welcome to NgoSMIS</h3><p class="muted">Use the navigation to manage student records, classes and academic results.</p><div class="actions"><button data-goto="students">${session.role==="admin"?"Register / view students":"View students"}</button>${session.role==="teacher"?'<button data-goto="enter">Enter student marks</button>':""}</div></div>`}
-function studentsView(){
-  const canAdd=session.role==="admin"||session.role==="teacher";
-  return `${canAdd?`<div class="panel"><h3>Register student</h3><form id="studentForm"><div class="formgrid"><div><label>Admission number</label><input name="admission" required></div><div><label>Full name</label><input name="name" required></div><div><label>Gender</label><select name="gender"><option>Female</option><option>Male</option><option>Other</option></select></div><div><label>Age</label><input name="age" type="number" min="1" max="100" required></div><div><label>Date of birth</label><input name="dob" type="date"></div><div><label>Class</label><select name="class">${db.classes.map(c=>`<option>${esc(c)}</option>`).join("")}</select></div></div><p class="help">Initial password: admission number followed by 123.</p><button>Save student</button></form></div>`:""}<div class="panel"><h3>Student register</h3>${studentsTable()}</div>`;
+function overviewView(){
+  if(session.role==="student")return resultsTable([student(session.userId)]);
+  return `<div class="panel"><h3>Welcome to NgoSMIS</h3><p class="muted">Records are shared securely with authorized accounts in your school.</p><div class="actions"><button data-goto="students">${session.role==="admin"?"Register / view students":"View students"}</button>${session.role==="teacher"?'<button data-goto="enter">Enter student marks</button>':""}</div></div>`;
 }
-function studentsTable(){return `<div class="tablewrap"><table><thead><tr><th>Admission no.</th><th>Name</th><th>Gender</th><th>Age</th><th>Class</th><th>Action</th></tr></thead><tbody>${db.students.map(s=>`<tr><td>${esc(s.admission)}</td><td>${esc(s.name)}</td><td>${esc(s.gender)}</td><td>${esc(s.age)}</td><td>${esc(s.class)}</td><td><button class="secondary" data-view="${esc(s.id)}">Results</button> ${session.role==="admin"?`<button data-delete="${esc(s.id)}">Delete</button>`:""}</td></tr>`).join("")||'<tr><td colspan="6">No students registered yet.</td></tr>'}</tbody></table></div>`}
-function teachersView(){return `<div class="panel"><h3>Create teacher account</h3><form id="teacherForm"><div class="formgrid"><div><label>Teacher name</label><input name="name" required></div><div><label>Username</label><input name="username" required></div><div><label>Temporary password</label><input name="password" required minlength="4"></div></div><button>Create teacher</button></form></div><div class="panel"><h3>Teacher accounts</h3><div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th></tr></thead><tbody>${db.teachers.map(t=>`<tr><td>${esc(t.name)}</td><td>${esc(t.username)}</td></tr>`).join("")||'<tr><td colspan="2">No teacher accounts yet.</td></tr>'}</tbody></table></div></div>`}
-function classesView(){return `<div class="panel"><h3>Manage classes</h3><form id="classForm"><label>New class name</label><input name="name" placeholder="e.g. Form 5" required><div class="actions"><button>Add class</button></div></form><div class="actions">${db.classes.map(c=>`<span>${esc(c)}</span>`).join(" ")}</div></div>`}
-function entryView(){return `<div class="panel"><h3>Enter or update marks</h3><form id="gradeForm"><label>Student</label><select name="studentId" required>${db.students.map(s=>`<option value="${esc(s.id)}">${esc(s.admission)} — ${esc(s.name)}</option>`).join("")}</select><label>Subject</label><select name="subject">${SUBJECTS.map(s=>`<option>${s}</option>`).join("")}</select><label>Score (0–100)</label><input name="score" type="number" min="0" max="100" required><div class="actions"><button ${db.students.length?"":"disabled"}>Save mark</button></div></form><p class="help">A mark for the same student and subject updates the existing mark.</p></div>`}
-function resultsView(){return `<div class="panel"><h3>Academic results</h3><div class="actions"><button class="secondary" id="exportCsv">Export results CSV</button></div>${resultsTable(db.students)}</div>`}
-function exportResults(){
-  const rows=[["Admission","Name","Class",...SUBJECTS,"Average","Final grade","Remark"]];
-  db.students.forEach(s=>{const a=average(s.id);rows.push([s.admission,s.name,s.class,...SUBJECTS.map(sub=>db.grades.find(g=>g.studentId===s.id&&g.subject===sub)?.score??""),a===null?"":a.toFixed(1),a===null?"":grade(a),a===null?"Pending":remark(a)])});
-  const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
-  if(window.NgoSMISAndroid&&typeof window.NgoSMISAndroid.saveCsv==="function"){window.NgoSMISAndroid.saveCsv(csv);return}
-  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");
-  a.href=url;a.download="NgoSMIS_results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+function studentsView(){
+  const canAdd=session.role==="admin";
+  return `${canAdd?`<div class="panel"><h3>Register student</h3><form id="studentForm"><div class="formgrid"><div><label>Admission number</label><input name="admission_no" maxlength="40" required></div><div><label>Full name</label><input name="full_name" maxlength="120" required></div><div><label>Gender</label><select name="gender"><option>Female</option><option>Male</option><option>Other</option></select></div><div><label>Age</label><input name="age" type="number" min="1" max="100" step="1" required></div><div><label>Date of birth</label><input name="date_of_birth" type="date"></div><div><label>Class</label><select name="class_id" required>${db.classes.map(item=>`<option value="${esc(item.id)}">${esc(item.name)}</option>`).join("")}</select></div></div><p class="help">A secure temporary password will be generated. Copy it once and give it privately to the student.</p><button ${db.classes.length?"":"disabled"}>Create student account</button></form></div>`:""}<div class="panel"><h3>Student register</h3>${studentsTable()}</div>`;
+}
+function studentsTable(){
+  return `<div class="tablewrap"><table><thead><tr><th>Admission no.</th><th>Name</th><th>Gender</th><th>Age</th><th>Class</th><th>Action</th></tr></thead><tbody>${db.students.map(record=>`<tr><td>${esc(record.admission)}</td><td>${esc(record.name)}</td><td>${esc(record.gender)}</td><td>${esc(record.age)}</td><td>${esc(record.class)}</td><td><button class="secondary" data-view="${esc(record.id)}">Results</button> ${session.role==="admin"?`<button class="secondary" data-reset="${esc(record.id)}">Reset password</button> <button data-delete="${esc(record.id)}">Delete</button>`:""}</td></tr>`).join("")||'<tr><td colspan="6">No students registered yet.</td></tr>'}</tbody></table></div>`;
+}
+function teachersView(){
+  return `<div class="panel"><h3>Create teacher account</h3><form id="teacherForm"><div class="formgrid"><div><label>Teacher name</label><input name="full_name" maxlength="120" required></div><div><label>Username</label><input name="username" minlength="2" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" required></div></div><p class="help">A secure temporary password will be generated. Copy it once and give it privately to the teacher.</p><button>Create teacher account</button></form></div><div class="panel"><h3>Teacher accounts</h3><div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th><th>Action</th></tr></thead><tbody>${db.teachers.map(record=>`<tr><td>${esc(record.name)}</td><td>${esc(record.username)}</td><td><button class="secondary" data-reset="${esc(record.id)}">Reset password</button></td></tr>`).join("")||'<tr><td colspan="3">No teacher accounts yet.</td></tr>'}</tbody></table></div></div>`;
+}
+function classesView(){
+  return `<div class="panel"><h3>Manage classes</h3><form id="classForm"><label>New class name</label><input name="name" maxlength="80" placeholder="e.g. Form 5" required><div class="actions"><button>Add class</button></div></form><div class="actions">${db.classes.map(item=>`<span class="tag">${esc(item.name)}</span>`).join(" ")}</div></div>`;
+}
+function entryView(){
+  return `<div class="panel"><h3>Enter or update marks</h3><form id="gradeForm"><label>Student</label><select name="studentId" required>${db.students.map(record=>`<option value="${esc(record.id)}">${esc(record.admission)} — ${esc(record.name)}</option>`).join("")}</select><label>Subject</label><select name="subject">${SUBJECTS.map(subject=>`<option>${subject}</option>`).join("")}</select><label>Score (0–100)</label><input name="score" type="number" min="0" max="100" step="0.01" required><div class="actions"><button ${db.students.length?"":"disabled"}>Save mark</button></div></form><p class="help">A mark for the same student and subject updates the existing mark.</p></div>`;
+}
+function resultsView(){
+  return `<div class="panel"><h3>Academic results</h3><div class="actions"><button class="secondary" id="exportCsv">Export results CSV</button></div>${resultsTable(db.students)}</div>`;
 }
 function resultsTable(list){
-  return `<div class="tablewrap"><table><thead><tr><th>Student</th><th>Class</th>${SUBJECTS.map(s=>`<th>${s}</th>`).join("")}<th>Average</th><th>Final grade</th><th>Remark</th></tr></thead><tbody>${list.map(s=>{const marks=SUBJECTS.map(sub=>db.grades.find(g=>g.studentId===s.id&&g.subject===sub)),a=average(s.id);return `<tr><td>${esc(s.name)}<br><small>${esc(s.admission)}</small></td><td>${esc(s.class)}</td>${marks.map(m=>`<td>${m?Number(m.score)+" ("+grade(m.score)+")":"—"}</td>`).join("")}<td>${a===null?"—":a.toFixed(1)+"%"}</td><td>${a===null?"—":grade(a)}</td><td>${a===null?"Pending":remark(a)}</td></tr>`}).join("")||'<tr><td colspan="8">No records to display.</td></tr>'}</tbody></table></div><p class="help">Average is calculated from marks entered so far, with equal weighting. Results remain pending until at least one mark is entered.</p>`;
+  return `<div class="tablewrap"><table><thead><tr><th>Student</th><th>Class</th>${SUBJECTS.map(subject=>`<th>${subject}</th>`).join("")}<th>Average</th><th>Final grade</th><th>Remark</th></tr></thead><tbody>${list.map(record=>{const marks=SUBJECTS.map(subject=>db.grades.find(mark=>mark.studentId===record.id&&mark.subject===subject)),avg=average(record.id);return `<tr><td>${esc(record.name)}<br><small>${esc(record.admission)}</small></td><td>${esc(record.class)}</td>${marks.map(mark=>`<td>${mark?Number(mark.score)+" ("+grade(mark.score)+")":"—"}</td>`).join("")}<td>${avg===null?"—":avg.toFixed(1)+"%"}</td><td>${avg===null?"—":grade(avg)}</td><td>${avg===null?"Pending":remark(avg)}</td></tr>`}).join("")||'<tr><td colspan="8">No records to display.</td></tr>'}</tbody></table></div><p class="help">Average uses equal weighting across marks entered so far. Results remain pending until at least one mark is entered.</p>`;
+}
+function exportResults(){
+  const rows=[["Admission","Name","Class",...SUBJECTS,"Average","Final grade","Remark"]];
+  db.students.forEach(record=>{const avg=average(record.id);rows.push([record.admission,record.name,record.class,...SUBJECTS.map(subject=>db.grades.find(mark=>mark.studentId===record.id&&mark.subject===subject)?.score??""),avg===null?"":avg.toFixed(1),avg===null?"":grade(avg),avg===null?"Pending":remark(avg)])});
+  const csv=rows.map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\n");
+  if(window.NgoSMISAndroid&&typeof window.NgoSMISAndroid.saveCsv==="function"){window.NgoSMISAndroid.saveCsv(csv);return}
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),link=document.createElement("a");
+  link.href=url;link.download="NgoSMIS_results.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function reloadAndRender(){
+  await loadData();render();
+}
+function showTemporaryPassword(result,label){
+  alert(`${label} account created.\n\nUsername: ${result.username}\nTemporary password: ${result.temporary_password}\n\nThis password is shown only once. Share it privately and have the user change it after signing in.`);
 }
 function wire(){
-  document.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>{tab=b.dataset.goto;render()});
-  $("studentForm")?.addEventListener("submit",e=>{e.preventDefault();const s=Object.fromEntries(new FormData(e.target));s.admission=s.admission.trim();if(db.students.some(x=>x.admission.toLowerCase()===s.admission.toLowerCase())){alert("Admission number already exists.");return}s.id=crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`;s.password=s.admission+"123";db.students.push(s);save();render();alert("Student registered. Initial password: "+s.password)});
-  $("teacherForm")?.addEventListener("submit",e=>{e.preventDefault();const t=Object.fromEntries(new FormData(e.target));t.username=t.username.trim();if(db.teachers.some(x=>x.username===t.username)){alert("Username already exists.");return}db.teachers.push(t);save();render();alert("Teacher account created.")});
-  $("classForm")?.addEventListener("submit",e=>{e.preventDefault();const n=new FormData(e.target).get("name").trim();if(db.classes.some(c=>c.toLowerCase()===n.toLowerCase())){alert("Class already exists.");return}db.classes.push(n);save();render()});
-  $("gradeForm")?.addEventListener("submit",e=>{e.preventDefault();const g=Object.fromEntries(new FormData(e.target));g.score=Number(g.score);const old=db.grades.find(x=>x.studentId===g.studentId&&x.subject===g.subject);if(old)old.score=g.score;else db.grades.push(g);save();alert("Mark saved. Grade: "+grade(g.score)+" — "+remark(g.score));render()});
-  document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{if(confirm("Delete this student and all their marks?")){db.students=db.students.filter(s=>s.id!==b.dataset.delete);db.grades=db.grades.filter(g=>g.studentId!==b.dataset.delete);save();render()}});
-  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{const s=student(b.dataset.view);$("content").innerHTML=`<div class="panel"><h3>${esc(s.name)} — Results</h3>${resultsTable([s])}<button class="secondary" id="back">Back</button></div>`;$("back").onclick=render});
+  document.querySelectorAll("[data-goto]").forEach(button=>button.addEventListener("click",()=>{tab=button.dataset.goto;render()}));
+  $("studentForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget;setBusy(form,true);
+    try{
+      const values=Object.fromEntries(new FormData(form));
+      const result=await callAdminFunction({action:"create_student",...values,age:Number(values.age)});
+      await reloadAndRender();showTemporaryPassword(result,"Student");
+    }catch(error){alert(reportError(error))}
+    finally{setBusy(form,false)}
+  });
+  $("teacherForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget;setBusy(form,true);
+    try{
+      const values=Object.fromEntries(new FormData(form));
+      const result=await callAdminFunction({action:"create_teacher",...values});
+      await reloadAndRender();showTemporaryPassword(result,"Teacher");
+    }catch(error){alert(reportError(error))}
+    finally{setBusy(form,false)}
+  });
+  $("classForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget;setBusy(form,true);
+    try{
+      const name=new FormData(form).get("name").trim();
+      if(db.classes.some(item=>item.name.toLowerCase()===name.toLowerCase()))throw new Error("Class already exists.");
+      await api("rest/v1/classes",{method:"POST",body:{name},prefer:"return=minimal"});
+      await reloadAndRender();
+    }catch(error){alert(reportError(error))}
+    finally{setBusy(form,false)}
+  });
+  $("gradeForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget;setBusy(form,true);
+    try{
+      const values=Object.fromEntries(new FormData(form)),score=Number(values.score);
+      if(!Number.isFinite(score)||score<0||score>100)throw new Error("Enter a score between 0 and 100.");
+      await api("rest/v1/marks?on_conflict=student_id%2Csubject",{
+        method:"POST",
+        body:{student_id:values.studentId,subject:values.subject,score,teacher_id:session.userId},
+        prefer:"resolution=merge-duplicates,return=minimal"
+      });
+      await reloadAndRender();alert(`Mark saved. Grade: ${grade(score)} — ${remark(score)}`);
+    }catch(error){alert(reportError(error))}
+    finally{setBusy(form,false)}
+  });
+  document.querySelectorAll("[data-delete]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Delete this student account and all associated marks? This cannot be undone."))return;
+    button.disabled=true;
+    try{await callAdminFunction({action:"delete_student",user_id:button.dataset.delete});await reloadAndRender()}
+    catch(error){alert(reportError(error));button.disabled=false}
+  }));
+  document.querySelectorAll("[data-reset]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Reset this account's password? The current password will stop working."))return;
+    button.disabled=true;
+    try{
+      const result=await callAdminFunction({action:"reset_account_password",user_id:button.dataset.reset});
+      showTemporaryPassword(result,"Password reset");
+    }catch(error){alert(reportError(error))}
+    finally{button.disabled=false}
+  }));
+  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{
+    const record=student(button.dataset.view);
+    if(!record)return;
+    $("content").innerHTML=`<div class="panel"><h3>${esc(record.name)} — Results</h3>${resultsTable([record])}<button class="secondary" id="back">Back</button></div>`;
+    $("back").addEventListener("click",render);
+  }));
   $("exportCsv")?.addEventListener("click",exportResults);
 }
 </script>

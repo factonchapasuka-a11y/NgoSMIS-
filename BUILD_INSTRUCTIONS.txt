@@ -1,14 +1,17 @@
 NgoSMIS Android app
 ===================
 
-The Android project is in this repository. Open the repository root in
-Android Studio, allow Gradle sync, then choose Build > Build Bundle(s) / APK(s)
-> Build APK(s). The output is app/build/outputs/apk/debug/app-debug.apk.
+Before installing a usable build, configure the Supabase backend by following
+the "Required Supabase setup" section in README.md. Without a project URL and
+publishable/anon key, sign-in remains disabled. Keep the Supabase service-role
+key only in Supabase function secrets.
 
-Alternatively, run `gradle assembleDebug` with JDK 17 and Android SDK platform
-35 installed. GitHub Actions builds the debug APK on pushes, pull requests and
-manual workflow runs; download the `NgoSMIS-debug-apk` artifact from the run.
+Open this repository root in Android Studio and build the app, or install JDK
+17, Gradle 8.7 and Android SDK platform 35 and run:
 
-The debug APK is for testing, not public distribution. Use Build > Generate
-Signed Bundle / APK to create a release build, and keep the signing key secure.
-See README.md for demo login details and the local-only data limitation.
+    gradle assembleDebug
+
+The APK is app/build/outputs/apk/debug/app-debug.apk. GitHub Actions builds
+the APK on pushes, pull requests and manual workflow runs. It publishes an
+artifact only after app/src/main/assets/supabase-config.js is configured.
+Debug APKs are for testing; sign a release build securely before distribution.

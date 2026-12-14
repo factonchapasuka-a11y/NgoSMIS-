@@ -3,6 +3,7 @@ package org.factonchapasuka.ngosmis;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -13,16 +14,22 @@ import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private static final int CREATE_CSV_REQUEST = 1;
+    private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
     private WebView webView;
     private String pendingCsv;
 
@@ -37,12 +44,44 @@ public final class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
         webView.addJavascriptInterface(new AndroidBridge(this), "NgoSMISAndroid");
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view,
+                    WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (!"https".equals(uri.getScheme()) || !APP_ASSET_HOST.equals(uri.getHost())) {
+                    return super.shouldInterceptRequest(view, request);
+                }
+                String path = uri.getPath();
+                if (!"GET".equals(request.getMethod())
+                        || (!"/assets/index.html".equals(path)
+                        && !"/assets/supabase-config.js".equals(path))) {
+                    return errorResponse(404, "Not Found");
+                }
+                String assetPath = path.substring(1);
+                try {
+                    InputStream asset = getAssets().open(assetPath, AssetManager.ACCESS_STREAMING);
+                    return new WebResourceResponse(mimeType(assetPath), "UTF-8", asset);
+                } catch (IOException error) {
+                    return errorResponse(404, "Not Found");
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                return !"https".equals(uri.getScheme())
+                        || !APP_ASSET_HOST.equals(uri.getHost())
+                        || uri.getPath() == null
+                        || !uri.getPath().startsWith("/assets/");
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
         if (Build.VERSION.SDK_INT >= 35) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -55,7 +94,30 @@ public final class MainActivity extends Activity {
         }
         setContentView(webView);
         webView.requestApplyInsets();
-        webView.loadUrl("file:///android_asset/index.html");
+        webView.loadUrl("https://" + APP_ASSET_HOST + "/assets/index.html");
+    }
+
+    private static String mimeType(String path) {
+        if (path.endsWith(".html")) {
+            return "text/html";
+        }
+        if (path.endsWith(".js")) {
+            return "text/javascript";
+        }
+        if (path.endsWith(".css")) {
+            return "text/css";
+        }
+        return "application/octet-stream";
+    }
+
+    private static WebResourceResponse errorResponse(int statusCode, String reason) {
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                statusCode,
+                reason,
+                Collections.emptyMap(),
+                new ByteArrayInputStream(new byte[0]));
     }
 
     private void saveCsv(String csv) {

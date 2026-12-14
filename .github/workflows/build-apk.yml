@@ -10,6 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  backend-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Supabase function
+        run: deno check supabase/functions/manage-user/index.ts
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -38,7 +52,26 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Check whether client backend is configured
+        id: client-config
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          config = Path("app/src/main/assets/supabase-config.js").read_text()
+          url = re.search(r'url:\s*"(https://[^"]+)"', config)
+          key = re.search(r'anonKey:\s*"([^"]+)"', config)
+          configured = bool(url and key and len(key.group(1)) > 20)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"configured={'true' if configured else 'false'}\n")
+          if not configured:
+              print("::warning::Supabase client config is empty; APK built for validation but no download artifact will be published.")
+          PY
+
       - name: Upload debug APK
+        if: steps.client-config.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: NgoSMIS-debug-apk
