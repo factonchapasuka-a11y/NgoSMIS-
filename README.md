@@ -2,7 +2,8 @@
 
 NgoSMIS is an Android app for student registration, teacher accounts, class
 management, mark entry and student results. The Android app bundles its web UI,
-so it works without a network connection.
+so it works without a network connection. On Android, CSV exports use the
+system file picker so results can be saved to the phone.
 
 ## Build the APK
 

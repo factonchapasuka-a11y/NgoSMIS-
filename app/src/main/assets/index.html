@@ -108,6 +108,14 @@ function teachersView(){return `<div class="panel"><h3>Create teacher account</h
 function classesView(){return `<div class="panel"><h3>Manage classes</h3><form id="classForm"><label>New class name</label><input name="name" placeholder="e.g. Form 5" required><div class="actions"><button>Add class</button></div></form><div class="actions">${db.classes.map(c=>`<span>${esc(c)}</span>`).join(" ")}</div></div>`}
 function entryView(){return `<div class="panel"><h3>Enter or update marks</h3><form id="gradeForm"><label>Student</label><select name="studentId" required>${db.students.map(s=>`<option value="${esc(s.id)}">${esc(s.admission)} — ${esc(s.name)}</option>`).join("")}</select><label>Subject</label><select name="subject">${SUBJECTS.map(s=>`<option>${s}</option>`).join("")}</select><label>Score (0–100)</label><input name="score" type="number" min="0" max="100" required><div class="actions"><button ${db.students.length?"":"disabled"}>Save mark</button></div></form><p class="help">A mark for the same student and subject updates the existing mark.</p></div>`}
 function resultsView(){return `<div class="panel"><h3>Academic results</h3><div class="actions"><button class="secondary" id="exportCsv">Export results CSV</button></div>${resultsTable(db.students)}</div>`}
+function exportResults(){
+  const rows=[["Admission","Name","Class",...SUBJECTS,"Average","Final grade","Remark"]];
+  db.students.forEach(s=>{const a=average(s.id);rows.push([s.admission,s.name,s.class,...SUBJECTS.map(sub=>db.grades.find(g=>g.studentId===s.id&&g.subject===sub)?.score??""),a===null?"":a.toFixed(1),a===null?"":grade(a),a===null?"Pending":remark(a)])});
+  const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+  if(window.NgoSMISAndroid&&typeof window.NgoSMISAndroid.saveCsv==="function"){window.NgoSMISAndroid.saveCsv(csv);return}
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");
+  a.href=url;a.download="NgoSMIS_results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function resultsTable(list){
   return `<div class="tablewrap"><table><thead><tr><th>Student</th><th>Class</th>${SUBJECTS.map(s=>`<th>${s}</th>`).join("")}<th>Average</th><th>Final grade</th><th>Remark</th></tr></thead><tbody>${list.map(s=>{const marks=SUBJECTS.map(sub=>db.grades.find(g=>g.studentId===s.id&&g.subject===sub)),a=average(s.id);return `<tr><td>${esc(s.name)}<br><small>${esc(s.admission)}</small></td><td>${esc(s.class)}</td>${marks.map(m=>`<td>${m?Number(m.score)+" ("+grade(m.score)+")":"—"}</td>`).join("")}<td>${a===null?"—":a.toFixed(1)+"%"}</td><td>${a===null?"—":grade(a)}</td><td>${a===null?"Pending":remark(a)}</td></tr>`}).join("")||'<tr><td colspan="8">No records to display.</td></tr>'}</tbody></table></div><p class="help">Average is calculated from marks entered so far, with equal weighting. Results remain pending until at least one mark is entered.</p>`;
 }
@@ -119,7 +127,7 @@ function wire(){
   $("gradeForm")?.addEventListener("submit",e=>{e.preventDefault();const g=Object.fromEntries(new FormData(e.target));g.score=Number(g.score);const old=db.grades.find(x=>x.studentId===g.studentId&&x.subject===g.subject);if(old)old.score=g.score;else db.grades.push(g);save();alert("Mark saved. Grade: "+grade(g.score)+" — "+remark(g.score));render()});
   document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{if(confirm("Delete this student and all their marks?")){db.students=db.students.filter(s=>s.id!==b.dataset.delete);db.grades=db.grades.filter(g=>g.studentId!==b.dataset.delete);save();render()}});
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{const s=student(b.dataset.view);$("content").innerHTML=`<div class="panel"><h3>${esc(s.name)} — Results</h3>${resultsTable([s])}<button class="secondary" id="back">Back</button></div>`;$("back").onclick=render});
-  $("exportCsv")?.addEventListener("click",()=>{const rows=[["Admission","Name","Class",...SUBJECTS,"Average","Final grade","Remark"]];db.students.forEach(s=>{const a=average(s.id);rows.push([s.admission,s.name,s.class,...SUBJECTS.map(sub=>db.grades.find(g=>g.studentId===s.id&&g.subject===sub)?.score??""),a===null?"":a.toFixed(1),a===null?"":grade(a),a===null?"Pending":remark(a)])});const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");a.href=url;a.download="NgoSMIS_results.csv";a.click();URL.revokeObjectURL(url)});
+  $("exportCsv")?.addEventListener("click",exportResults);
 }
 </script>
 </body>

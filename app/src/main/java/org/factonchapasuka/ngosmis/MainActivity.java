@@ -1,15 +1,30 @@
 package org.factonchapasuka.ngosmis;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
+    private static final int CREATE_CSV_REQUEST = 1;
     private WebView webView;
+    private String pendingCsv;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -18,6 +33,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(18, 59, 93));
 
         webView = new WebView(this);
+        webView.setBackgroundColor(Color.rgb(18, 59, 93));
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -25,10 +41,56 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
+        webView.addJavascriptInterface(new AndroidBridge(this), "NgoSMISAndroid");
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
+        if (Build.VERSION.SDK_INT >= 35) {
+            getWindow().setDecorFitsSystemWindows(false);
+            webView.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                return windowInsets;
+            });
+        }
         setContentView(webView);
+        webView.requestApplyInsets();
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void saveCsv(String csv) {
+        pendingCsv = csv;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/csv");
+        intent.putExtra(Intent.EXTRA_TITLE, "NgoSMIS_results.csv");
+        try {
+            startActivityForResult(intent, CREATE_CSV_REQUEST);
+        } catch (ActivityNotFoundException error) {
+            pendingCsv = null;
+            Toast.makeText(this, "No file picker is available to save the CSV.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != CREATE_CSV_REQUEST) {
+            return;
+        }
+        if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingCsv != null) {
+            Uri destination = data.getData();
+            try (OutputStream output = getContentResolver().openOutputStream(destination)) {
+                if (output == null) {
+                    throw new IOException("Unable to open the selected file.");
+                }
+                output.write(pendingCsv.getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, "Results CSV saved.", Toast.LENGTH_SHORT).show();
+            } catch (IOException error) {
+                Toast.makeText(this, "Could not save the CSV file.", Toast.LENGTH_LONG).show();
+            }
+        }
+        pendingCsv = null;
     }
 
     @Override
@@ -47,5 +109,21 @@ public final class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    public static final class AndroidBridge {
+        private final WeakReference<MainActivity> activityReference;
+
+        AndroidBridge(MainActivity activity) {
+            activityReference = new WeakReference<>(activity);
+        }
+
+        @JavascriptInterface
+        public void saveCsv(String csv) {
+            MainActivity activity = activityReference.get();
+            if (activity != null) {
+                activity.runOnUiThread(() -> activity.saveCsv(csv));
+            }
+        }
     }
 }
