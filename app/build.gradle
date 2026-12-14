@@ -6,6 +6,18 @@ android {
     namespace "org.factonchapasuka.ngosmis"
     compileSdk 35
 
+    flavorDimensions += "backend"
+    productFlavors {
+        offline {
+            dimension "backend"
+            applicationIdSuffix ".offline"
+            versionNameSuffix "-offline"
+        }
+        cloud {
+            dimension "backend"
+        }
+    }
+
     defaultConfig {
         applicationId "org.factonchapasuka.ngosmis"
         minSdk 23

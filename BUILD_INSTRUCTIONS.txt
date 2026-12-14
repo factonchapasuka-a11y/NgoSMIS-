@@ -1,17 +1,18 @@
 NgoSMIS Android app
 ===================
 
-Before installing a usable build, configure the Supabase backend by following
-the "Required Supabase setup" section in README.md. Without a project URL and
-publishable/anon key, sign-in remains disabled. Keep the Supabase service-role
-key only in Supabase function secrets.
+The offline build is ready without a cloud account. It stores records on one
+phone only and starts with administrator account setup; there is no shared
+default password. See README.md for offline-data limitations.
 
-Open this repository root in Android Studio and build the app, or install JDK
-17, Gradle 8.7 and Android SDK platform 35 and run:
+Build with JDK 17, Gradle 8.7 and Android SDK platform 35:
 
-    gradle assembleDebug
+    gradle assembleOfflineDebug
 
-The APK is app/build/outputs/apk/debug/app-debug.apk. GitHub Actions builds
-the APK on pushes, pull requests and manual workflow runs. It publishes an
-artifact only after app/src/main/assets/supabase-config.js is configured.
-Debug APKs are for testing; sign a release build securely before distribution.
+APK output:
+app/build/outputs/apk/offline/debug/app-offline-debug.apk
+
+GitHub Actions uploads the same offline APK as the NgoSMIS-offline-apk
+artifact. For the optional shared Supabase flavor, configure and build
+assembleCloudDebug as described in README.md. Debug APKs are for testing;
+sign a release build securely before distribution.

@@ -61,7 +61,8 @@ public final class MainActivity extends Activity {
                 String path = uri.getPath();
                 if (!"GET".equals(request.getMethod())
                         || (!"/assets/index.html".equals(path)
-                        && !"/assets/supabase-config.js".equals(path))) {
+                        && !"/assets/supabase-config.js".equals(path)
+                        && !"/assets/offline.html".equals(path))) {
                     return errorResponse(404, "Not Found");
                 }
                 String assetPath = path.substring(1);
@@ -94,7 +95,8 @@ public final class MainActivity extends Activity {
         }
         setContentView(webView);
         webView.requestApplyInsets();
-        webView.loadUrl("https://" + APP_ASSET_HOST + "/assets/index.html");
+        String appPage = BuildConfig.FLAVOR.equals("offline") ? "offline.html" : "index.html";
+        webView.loadUrl("https://" + APP_ASSET_HOST + "/assets/" + appPage);
     }
 
     private static String mimeType(String path) {

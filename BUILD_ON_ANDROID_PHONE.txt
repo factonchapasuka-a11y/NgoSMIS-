@@ -1,21 +1,18 @@
 BUILD AND INSTALL NGO SMIS FROM A PHONE
 ======================================
 
-This repository includes a GitHub Actions workflow that builds a debug APK.
-Before building, configure the Supabase backend and the app's public project
-URL/key as described in README.md. Do not add a service-role key to the app or
-repository.
+This repository builds an offline APK with GitHub Actions. It works on one
+phone and does not need a Supabase account. It starts with a first-run
+administrator setup instead of a shared default password.
 
 1. Open this repository on GitHub and sign in.
 2. Open Actions and select "Build NgoSMIS APK". Run the workflow manually or
    open the run started by a push or pull request.
-3. After the run succeeds, download its "NgoSMIS-debug-apk" artifact. The
-   artifact is only published after a Supabase URL and publishable/anon key
-   have been configured.
+3. After the run succeeds, download its "NgoSMIS-offline-apk" artifact.
 4. Extract the artifact and open app-debug.apk. Android may ask permission to
    install apps from the browser or file manager; enable it only for the app
    used to download the APK.
 
-This is a debug build, not a release-signed APK. The configured app needs an
-internet connection and stores shared records in Supabase. Configure backups,
-administrator MFA and account recovery before using it with real student data.
+This is a debug build, not a release-signed APK. Records are stored only on
+this phone, with no sync or cloud backup. Do not use it for school-wide real
+student records.

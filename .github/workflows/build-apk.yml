@@ -49,31 +49,20 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build offline debug APK
+        run: gradle --no-daemon assembleOfflineDebug
 
-      - name: Check whether client backend is configured
-        id: client-config
+      - name: Verify offline APK has no network permission
         run: |
-          python3 - <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          config = Path("app/src/main/assets/supabase-config.js").read_text()
-          url = re.search(r'url:\s*"(https://[^"]+)"', config)
-          key = re.search(r'anonKey:\s*"([^"]+)"', config)
-          configured = bool(url and key and len(key.group(1)) > 20)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"configured={'true' if configured else 'false'}\n")
-          if not configured:
-              print("::warning::Supabase client config is empty; APK built for validation but no download artifact will be published.")
-          PY
+          APK=app/build/outputs/apk/offline/debug/app-offline-debug.apk
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | grep -q "android.permission.INTERNET"; then
+            echo "Offline APK unexpectedly requests internet access."
+            exit 1
+          fi
 
       - name: Upload debug APK
-        if: steps.client-config.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: NgoSMIS-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: NgoSMIS-offline-apk
+          path: app/build/outputs/apk/offline/debug/app-offline-debug.apk
           if-no-files-found: error
