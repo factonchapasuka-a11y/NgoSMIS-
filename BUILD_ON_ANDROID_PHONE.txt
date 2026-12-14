@@ -1,17 +1,19 @@
-BUILD NGO SMIS APK USING ONLY YOUR ANDROID PHONE
+BUILD NGO SMIS APK USING A PHONE
+================================
 
-This project includes a GitHub Actions workflow that builds the APK in GitHub's cloud. You do not need to install Android Studio, the Android SDK, or Gradle on your phone.
+The repository already contains a GitHub Actions workflow that builds the APK
+in GitHub's cloud; Android Studio is not needed on your phone.
 
-1. Download and extract this ZIP on your phone.
-2. Sign in to https://github.com/ (create a free account if needed).
-3. Create a new repository named NgoSMIS. Choose Public or Private; either works.
-4. Upload the CONTENTS of the extracted NgoSMIS_Android_Studio_Project folder to the repository's main branch. Make sure the .github/workflows/build-apk.yml file is included. On mobile, enable “Desktop site” in your browser if the upload interface does not show hidden .github folders. You can also use GitHub's web editor to create the workflow file at .github/workflows/build-apk.yml using the file included in this ZIP.
-5. Open the repository's Actions tab. Select “Build NgoSMIS APK” and tap “Run workflow” if it has not started automatically after upload.
-6. Wait for the workflow to finish with a green check mark.
-7. Open the completed workflow run, scroll to Artifacts, and download “NgoSMIS-debug-apk”.
-8. Extract the downloaded artifact ZIP. It contains app-debug.apk. Tap the APK to install it. Android may ask you to allow your browser or Files app to install unknown apps; only enable this for the app you used to download the APK, and turn it off again after installation if desired.
+1. Open this repository on GitHub and sign in.
+2. Open Actions and select "Build NgoSMIS APK". Use "Run workflow" for a
+   manual build, or open the run started by a push or pull request.
+3. When the run completes successfully, open it and download the
+   "NgoSMIS-debug-apk" artifact.
+4. Extract the artifact ZIP and tap app-debug.apk to install it. Android may
+   ask permission to install apps from the browser or file manager; enable it
+   only for the app you used to download the APK.
 
-IMPORTANT
-- This creates a debug APK for testing, not a release-signed APK for public distribution.
-- Keep your GitHub account secure. Do not publish passwords, signing keys, or private student data in the repository.
-- The app's current data storage is local to the device. It does not synchronize student records between teacher and student phones.
+This is a debug build for testing, not a release-signed APK. The app stores
+records locally on one device; it does not synchronize teacher/student data.
+Do not use real student information until secure shared storage and
+production-grade access controls are implemented.

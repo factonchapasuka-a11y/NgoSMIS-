@@ -1,19 +1,14 @@
-NgoSMIS Android Studio project
+NgoSMIS Android app
+===================
 
-This is Android source code wrapping the NgoSMIS app in an Android WebView. It is not a compiled APK.
+The Android project is in this repository. Open the repository root in
+Android Studio, allow Gradle sync, then choose Build > Build Bundle(s) / APK(s)
+> Build APK(s). The output is app/build/outputs/apk/debug/app-debug.apk.
 
-To build:
-1. Install Android Studio on a computer.
-2. Extract this ZIP.
-3. In Android Studio choose Open and select the NgoSMIS_Android_Studio_Project folder.
-4. Allow Gradle sync and install the requested Android SDK platform (API 35).
-5. Select Build > Build Bundle(s) / APK(s) > Build APK(s).
-6. The APK will be at app/build/outputs/apk/debug/app-debug.apk.
-7. For distribution, use Build > Generate Signed Bundle / APK and create a signing key.
+Alternatively, run `gradle assembleDebug` with JDK 17 and Android SDK platform
+35 installed. GitHub Actions builds the debug APK on pushes, pull requests and
+manual workflow runs; download the `NgoSMIS-debug-apk` artifact from the run.
 
-Demo logins:
-Admin: admin / admin123
-Teacher: teacher / teach123
-Student: STU001 / student123
-
-Note: prototype records are stored locally in the app/browser storage. This build does not synchronize across different devices. Use real student information only after adding a secure backend, production authentication, backup and access controls.
+The debug APK is for testing, not public distribution. Use Build > Generate
+Signed Bundle / APK to create a release build, and keep the signing key secure.
+See README.md for demo login details and the local-only data limitation.
